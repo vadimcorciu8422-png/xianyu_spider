@@ -1304,23 +1304,51 @@ def qr_login_trace(session_id: str) -> dict:
     }
 
 
+
 async def search(keyword: str, page: int = 1, filters=None):
     from xianyu.search_query import build_search_payload
 
     data = build_search_payload(keyword, page, filters)
     data_final = _dump_data(data)
     url = BASE_URL.format(SEARCH_API)
-    qp = QueryParams.create(
-        token=_h5_token(),
-        data=data,
-        api=SEARCH_API,
-        spm_cnt="a21ybx.search.0.0",
-        spm_pre="a21ybx.search.searchInput.0",
-    )
-    response = await client.post(url, params=qp.model_dump(), data={"data": data_final})
-    response.raise_for_status()
+
+    async def send_search():
+        qp = QueryParams.create(
+            token=_h5_token(),
+            data=data,
+            api=SEARCH_API,
+            spm_cnt="a21ybx.search.0.0",
+            spm_pre="a21ybx.search.searchInput.0",
+        )
+        response = await client.post(
+            url, params=qp.model_dump(), data={"data": data_final}
+        )
+        response.raise_for_status()
+        return response
+
+    response = await send_search()
     result = response.json()
     ret = result.get("ret") or []
+    ret_text = " ".join(str(item) for item in ret).upper()
+
+    if (
+        "FAIL_SYS_SESSION_EXPIRED" in ret_text
+        or "FAIL_SYS_TOKEN_EXOIRED" in ret_text
+        or "FAIL_SYS_TOKEN_EXPIRED" in ret_text
+    ):
+        old_token = _cookie_value("_m_h5_tk")
+        _ingest_response_cookies(response)
+        new_token = _cookie_value("_m_h5_tk")
+
+        if not new_token or new_token == old_token:
+            await init_h5tk()
+
+        response = await send_search()
+        result = response.json()
+        ret = result.get("ret") or []
+
     if not any(str(item).startswith("SUCCESS") for item in ret):
         raise RuntimeError(f"搜索接口调用失败: {ret}")
+
     return result
+    
