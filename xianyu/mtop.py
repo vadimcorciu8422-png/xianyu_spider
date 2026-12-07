@@ -376,8 +376,7 @@ class LoginRequired(RuntimeError):
     """需要有效登录态。"""
 
 
-_ANON_COOKIE_NAMES = ("_m_h5_tk", "_m_h5_tk_enc", "cna")
-
+_ANON_COOKIE_NAMES = ( "cna")
 
 async def invalidate_expired_login() -> dict:
     """清掉失效登录 Cookie，尽量保留匿名 mtop token，方便搜索继续。"""
